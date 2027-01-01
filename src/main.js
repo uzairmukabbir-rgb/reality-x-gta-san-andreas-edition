@@ -57,9 +57,9 @@ function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c =>
 function launchWorld(profile, accessToken) {
   app.innerHTML = `<main class="world"><div id="scene"></div><header><div><small>REALITY X · LENRYAS</small><h2>LENRYAS CITY</h2></div><div class="account"><span>${escapeHtml(profile.username)} · ${escapeHtml(profile.role)}</span><button id="logout">LOG OUT</button></div></header><aside class="info"><b>Welcome to Lenryas</b><p>Explore the city using WASD or the mobile direction pad. Explore the city and create a private room to explore together.</p><small id="world-status">City loaded</small></aside><section class="multiplayer"><b> MULTIPLAYER </b><div class="room-actions"><select id="room-size" aria-label="Room size"><option value="2">2 players</option><option value="3">3 players</option><option value="4">4 players</option><option value="5">5 players</option><option value="6">6 players</option></select><button id="create-room">CREATE</button></div><div class="room-actions"><input id="room-code" maxlength="6" placeholder="ROOM CODE" aria-label="Room code"><button id="join-room">JOIN</button></div><button id="leave-room" class="leave-room" disabled>LEAVE ROOM</button><small id="multiplayer-status">Connect a game server to enable rooms.</small></section><div class="pad"><span></span><button data-key="w">▲</button><span></span><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div class="world-footer">WASD · TOUCH CONTROLS · LENRYAS</div></main>`;
   document.querySelector('#logout').onclick = async () => { await supabase.auth.signOut(); authMode = 'login'; showAuth(); };
-  createCity(document.querySelector('#scene'), accessToken);
+  createCity(document.querySelector('#scene'), accessToken, profile);
 }
-function createCity(host, accessToken) {
+function createCity(host, accessToken, profile) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9eafba); scene.fog = new THREE.Fog(0x9eafba, 95, 310);
   const camera = new THREE.PerspectiveCamera(62, host.clientWidth / host.clientHeight, .1, 600);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
