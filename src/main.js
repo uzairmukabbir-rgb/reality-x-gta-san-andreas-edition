@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { createClient } from '@supabase/supabase-js';
+import { io } from 'socket.io-client';
 import './style.css';
 
 const app = document.querySelector('#app');
-const env = { url: import.meta.env.VITE_SUPABASE_URL, key: import.meta.env.VITE_SUPABASE_ANON_KEY };
+const env = { url: import.meta.env.VITE_SUPABASE_URL, key: import.meta.env.VITE_SUPABASE_ANON_KEY, gameServer: import.meta.env.VITE_GAME_SERVER_URL };
 const supabaseReady = Boolean(env.url && env.key && !env.url.includes('YOUR-PROJECT') && !env.key.includes('YOUR-PUBLISHABLE'));
 const supabase = supabaseReady ? createClient(env.url, env.key) : null;
 let authMode = 'register';
@@ -48,16 +49,17 @@ async function handleAuth(event) {
 async function openGame(user) {
   const { data, error } = await supabase.from('profiles').select('username,role').eq('user_id', user.id).single();
   if (error) throw new Error('Player profile is unavailable. Check the database schema.');
-  launchWorld(data);
+  const { data: sessionData } = await supabase.auth.getSession();
+  launchWorld(data, sessionData.session?.access_token || '');
 }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-function launchWorld(profile) {
-  app.innerHTML = `<main class="world"><div id="scene"></div><header><div><small>REALITY X · LENRYAS</small><h2>LENRYAS CITY</h2></div><div class="account"><span>${escapeHtml(profile.username)} · ${escapeHtml(profile.role)}</span><button id="logout">LOG OUT</button></div></header><aside class="info"><b>Welcome to Lenryas</b><p>Explore the city using WASD or the mobile direction pad. This is the first connected game build; multiplayer and the full mission systems are not enabled yet.</p><small id="world-status">City loaded</small></aside><div class="pad"><span></span><button data-key="w">▲</button><span></span><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div class="world-footer">WASD · TOUCH CONTROLS · LENRYAS</div></main>`;
+function launchWorld(profile, accessToken) {
+  app.innerHTML = `<main class="world"><div id="scene"></div><header><div><small>REALITY X · LENRYAS</small><h2>LENRYAS CITY</h2></div><div class="account"><span>${escapeHtml(profile.username)} · ${escapeHtml(profile.role)}</span><button id="logout">LOG OUT</button></div></header><aside class="info"><b>Welcome to Lenryas</b><p>Explore the city using WASD or the mobile direction pad. Explore the city and create a private room to explore together.</p><small id="world-status">City loaded</small></aside><section class="multiplayer"><b> MULTIPLAYER </b><div class="room-actions"><select id="room-size" aria-label="Room size"><option value="2">2 players</option><option value="3">3 players</option><option value="4">4 players</option><option value="5">5 players</option><option value="6">6 players</option></select><button id="create-room">CREATE</button></div><div class="room-actions"><input id="room-code" maxlength="6" placeholder="ROOM CODE" aria-label="Room code"><button id="join-room">JOIN</button></div><button id="leave-room" class="leave-room" disabled>LEAVE ROOM</button><small id="multiplayer-status">Connect a game server to enable rooms.</small></section><div class="pad"><span></span><button data-key="w">▲</button><span></span><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div class="world-footer">WASD · TOUCH CONTROLS · LENRYAS</div></main>`;
   document.querySelector('#logout').onclick = async () => { await supabase.auth.signOut(); authMode = 'login'; showAuth(); };
-  createCity(document.querySelector('#scene'));
+  createCity(document.querySelector('#scene'), accessToken);
 }
-function createCity(host) {
+function createCity(host, accessToken) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9eafba); scene.fog = new THREE.Fog(0x9eafba, 95, 310);
   const camera = new THREE.PerspectiveCamera(62, host.clientWidth / host.clientHeight, .1, 600);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -94,7 +96,41 @@ function createCity(host) {
   const keys=new Set(); window.addEventListener('keydown',e=>keys.add(e.key.toLowerCase())); window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
   document.querySelectorAll('[data-key]').forEach(button=>{const key=button.dataset.key;button.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(key);button.setPointerCapture(e.pointerId);});const release=()=>keys.delete(key);button.addEventListener('pointerup',release);button.addEventListener('pointercancel',release);button.addEventListener('lostpointercapture',release);});
   let yaw=0; const clock=new THREE.Clock();
-  function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.04),speed=7;const x=(keys.has('d')?1:0)-(keys.has('a')?1:0),z=(keys.has('s')?1:0)-(keys.has('w')?1:0);if(x||z){const direction=new THREE.Vector3(x,0,z).normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);player.position.addScaledVector(direction,dt*speed);player.rotation.y=Math.atan2(direction.x,direction.z);}camera.position.lerp(new THREE.Vector3(player.position.x+Math.sin(yaw)*10,8,player.position.z+Math.cos(yaw)*10),.09);camera.lookAt(player.position.x,player.position.y+1.2,player.position.z);renderer.render(scene,camera);}
+  const status=document.querySelector('#multiplayer-status'), roomSize=document.querySelector('#room-size');
+  const createButton=document.querySelector('#create-room'), joinButton=document.querySelector('#join-room'), leaveButton=document.querySelector('#leave-room');
+  const remotePlayers=new Map(); let inRoom=false, syncElapsed=0;
+  const socket=env.gameServer ? io(env.gameServer,{auth:{accessToken},transports:['websocket','polling'],reconnection:true}) : null;
+  function setRoomStatus(message){if(status)status.textContent=message;}
+  function drawRemote(id,x,y,z){
+    let avatar=remotePlayers.get(id);
+    if(!avatar){avatar=new THREE.Group();const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.4,.9,4,8),material(0x65c9bb));torso.position.y=1.25;const face=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),material(0xc99b7a));face.position.y=2.05;avatar.add(torso,face);scene.add(avatar);remotePlayers.set(id,avatar);}
+    avatar.position.set(x,y,z);
+  }
+  function applyRoom(room){
+    inRoom=true;leaveButton.disabled=false;
+    setRoomStatus('Room '+room.code+' · '+room.players.length+'/'+room.capacity+' players');
+    for(const p of room.players){if(p.id!==socket?.id && p.id!==undefined)drawRemote(p.id,p.x,p.y,p.z);}
+  }
+  if(socket){
+    socket.on('connect',()=>setRoomStatus('Game Server 2 connected. Create or join a room.'));
+    socket.on('connect_error',e=>setRoomStatus(e.message||'Could not connect to Game Server 2.'));
+    socket.on('room:state',applyRoom);
+    socket.on('player:moved',p=>drawRemote(p.id,p.x,p.y,p.z));
+    socket.on('player:left',p=>{const avatar=remotePlayers.get(p.id);if(avatar){scene.remove(avatar);remotePlayers.delete(p.id);}});
+    createButton.onclick=()=>socket.emit('room:create',{name:profileName(),capacity:Number(roomSize.value)},reply=>{
+      if(!reply?.ok){setRoomStatus(reply?.error||'Room could not be created.');return;}applyRoom(reply.room);
+    });
+    joinButton.onclick=()=>socket.emit('room:join',{name:profileName(),code:document.querySelector('#room-code').value.trim()},reply=>{
+      if(!reply?.ok){setRoomStatus(reply?.error||'Could not join room.');return;}applyRoom(reply.room);
+    });
+    leaveButton.onclick=()=>{socket.emit('room:leave');inRoom=false;leaveButton.disabled=true;for(const avatar of remotePlayers.values())scene.remove(avatar);remotePlayers.clear();setRoomStatus('You left the room.');};
+    socket.on('disconnect',()=>{inRoom=false;leaveButton.disabled=true;setRoomStatus('Disconnected from Game Server 2. Reconnecting…');});
+  } else {
+    setRoomStatus('Set VITE_GAME_SERVER_URL to your deployed Game Server 2 URL.');
+    createButton.disabled=true;joinButton.disabled=true;
+  }
+  function profileName(){return document.querySelector('.account span')?.textContent.split(' · ')[0]||'Player';}
+  function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.04),speed=7;const x=(keys.has('d')?1:0)-(keys.has('a')?1:0),z=(keys.has('s')?1:0)-(keys.has('w')?1:0);if(x||z){const direction=new THREE.Vector3(x,0,z).normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);player.position.addScaledVector(direction,dt*speed);player.rotation.y=Math.atan2(direction.x,direction.z);}syncElapsed+=dt;if(socket?.connected&&inRoom&&syncElapsed>.12){syncElapsed=0;socket.emit('player:move',{x:player.position.x,y:player.position.y,z:player.position.z});}camera.position.lerp(new THREE.Vector3(player.position.x+Math.sin(yaw)*10,8,player.position.z+Math.cos(yaw)*10),.09);camera.lookAt(player.position.x,player.position.y+1.2,player.position.z);renderer.render(scene,camera);}
   frame(); window.addEventListener('resize',()=>{camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();renderer.setSize(host.clientWidth,host.clientHeight);});
 }
 async function boot(){
