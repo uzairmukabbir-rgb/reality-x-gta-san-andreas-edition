@@ -28,13 +28,15 @@ const socketUsers = new Map();
 const MAX_PLAYERS = 6;
 const ROOM_CODE = /^[A-Z0-9]{6}$/;
 
-app.get('/healthz', (_req, res) => res.json({
+const health = (_req, res) => res.json({
   service: 'Reality X Game Server 2',
   status: 'online',
   authConfigured: Boolean(supabase),
   activeRooms: rooms.size,
   connectedPlayers: socketUsers.size
-}));
+});
+app.get('/health', health);
+app.get('/healthz', health);
 
 async function verifyToken(token) {
   if (!supabase || typeof token !== 'string' || token.length < 20) return null;
