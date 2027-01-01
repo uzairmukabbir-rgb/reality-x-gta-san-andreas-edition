@@ -20,3 +20,13 @@ Never place a service-role or secret key in browser code or commit secrets. New 
 
 ## Production status
 This is a real application foundation, but it is **not yet a finished AAA-scale game**. Multiplayer rooms and authoritative state, owner/admin websites, permission-checked moderation APIs, inventory/equipment, vehicles, missions, enterable interiors, advanced NPC systems, original character/vehicle assets, animation, sound, and Android/laptop performance testing remain to be built and verified. Privileged moderation and multiplayer authority require trusted backend services; they must not be implemented as client-only buttons.
+
+
+## Main Game Server 2
+A separate Node.js + Socket.IO service lives in `server/`. It provides:
+- `GET /healthz` service status.
+- Supabase access-token verification for socket connections.
+- Authenticated room creation and joining (2–6 players).
+- Basic bounded player-position relay and disconnect cleanup.
+
+Deploy it as a separate Render web service with root directory `server`, build command `npm install`, and start command `npm start`. Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable/anon key only), and `ALLOWED_ORIGINS` (the exact deployed game website origin). Do not deploy it as production-ready until the separate Supabase project exists and two-device tests pass. Room state is currently in memory and will be lost on restart; persistent room/session state and authoritative gameplay validation remain future work.
