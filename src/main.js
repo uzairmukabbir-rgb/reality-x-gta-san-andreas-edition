@@ -47,7 +47,7 @@ async function handleAuth(event) {
   } catch (error) { feedback.textContent = error.message || 'Could not complete account action.'; }
 }
 async function openGame(user) {
-  const { data, error } = await supabase.from('profiles').select('username,role').eq('user_id', user.id).single();
+  const { data, error } = await supabase.from('profiles').select('user_id,username,role').eq('user_id', user.id).single();
   if (error) throw new Error('Player profile is unavailable. Check the database schema.');
   const { data: sessionData } = await supabase.auth.getSession();
   launchWorld(data, sessionData.session?.access_token || '');
@@ -109,7 +109,7 @@ function createCity(host, accessToken) {
   function applyRoom(room){
     inRoom=true;leaveButton.disabled=false;
     setRoomStatus('Room '+room.code+' · '+room.players.length+'/'+room.capacity+' players');
-    for(const p of room.players){if(p.id!==socket?.id && p.id!==undefined)drawRemote(p.id,p.x,p.y,p.z);}
+    for(const p of room.players){if(p.id!==profile.user_id && p.id!==undefined)drawRemote(p.id,p.x,p.y,p.z);}
   }
   if(socket){
     socket.on('connect',()=>setRoomStatus('Game Server 2 connected. Create or join a room.'));
@@ -118,10 +118,10 @@ function createCity(host, accessToken) {
     socket.on('player:moved',p=>drawRemote(p.id,p.x,p.y,p.z));
     socket.on('player:left',p=>{const avatar=remotePlayers.get(p.id);if(avatar){scene.remove(avatar);remotePlayers.delete(p.id);}});
     createButton.onclick=()=>socket.emit('room:create',{name:profileName(),capacity:Number(roomSize.value)},reply=>{
-      if(!reply?.ok){setRoomStatus(reply?.error||'Room could not be created.');return;}applyRoom(reply.room);
+      if(!reply?.ok){setRoomStatus(reply?.error||'Room could not be created.');return;}player.position.set(0,0,0);applyRoom(reply.room);
     });
     joinButton.onclick=()=>socket.emit('room:join',{name:profileName(),code:document.querySelector('#room-code').value.trim()},reply=>{
-      if(!reply?.ok){setRoomStatus(reply?.error||'Could not join room.');return;}applyRoom(reply.room);
+      if(!reply?.ok){setRoomStatus(reply?.error||'Could not join room.');return;}player.position.set(0,0,0);applyRoom(reply.room);
     });
     leaveButton.onclick=()=>{socket.emit('room:leave');inRoom=false;leaveButton.disabled=true;for(const avatar of remotePlayers.values())scene.remove(avatar);remotePlayers.clear();setRoomStatus('You left the room.');};
     socket.on('disconnect',()=>{inRoom=false;leaveButton.disabled=true;setRoomStatus('Disconnected from Game Server 2. Reconnecting…');});
