@@ -6,6 +6,7 @@ An independent original open-world game project set in Lenryas. This repository 
 - Vite + Three.js browser application.
 - 3D city blocks, roads, buildings, vegetation, lighting and shadows.
 - Third-person player movement with keyboard and mobile touch controls.
+- Multiplayer room UI (2–6 players) with authenticated Socket.IO connections and basic position synchronization.
 - Supabase email/password registration and login flow.
 - Player profile and role lookup.
 - RLS-protected profile and owner-managed admin-permission schema.
@@ -14,7 +15,8 @@ An independent original open-world game project set in Lenryas. This repository 
 1. Create a **new Supabase project** for this game. Do not reuse the official Reality X backend.
 2. Run `supabase/schema.sql` in the new project's SQL Editor.
 3. Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to that project's URL and publishable/anon key.
-4. Run `npm install`, then `npm run dev`. Run `npm run build` to verify the production bundle.
+4. Set `VITE_GAME_SERVER_URL` to the public Game Server 2 URL after it is deployed.
+5. Run `npm install`, then `npm run dev`. Run `npm run build` to verify the production bundle.
 
 Never place a service-role or secret key in browser code or commit secrets. New profiles default to player. Promote the first owner only through a trusted project-owner action after verifying the intended account UUID.
 
@@ -33,6 +35,8 @@ Required environment variables:
 - `SUPABASE_URL`: URL of the new, separate game Supabase project.
 - `SUPABASE_ANON_KEY`: publishable/anon key only.
 - `ALLOWED_ORIGINS`: exact public game website origin(s), comma-separated.
+
+The browser app also needs `VITE_GAME_SERVER_URL` set to the Game Server 2 public URL at build time. The room UI supports create/join/leave and basic player-position sync. This is an early multiplayer foundation, not authoritative anti-cheat or persistent world state.
 
 ### Main Server dashboard
 Folder: `main-server/`
