@@ -26,7 +26,7 @@ const ROOM_CODE = /^[A-Z0-9]{6}$/;
 const health = (_req, res) => res.json({
   service: 'Reality X Game Server 2',
   status: 'online',
-  authConfigured: Boolean(supabase),
+  authConfigured: Boolean(backendUrl),
   activeRooms: rooms.size,
   connectedPlayers: socketUsers.size
 });
