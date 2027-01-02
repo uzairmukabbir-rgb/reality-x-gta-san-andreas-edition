@@ -3,7 +3,8 @@ import { io } from 'socket.io-client';
 import './style.css';
 
 const app = document.querySelector('#app');
-const env = { backend: (import.meta.env.VITE_BACKEND_STUDIO_URL || '').replace(/\/$/, ''), gameServer: import.meta.env.VITE_GAME_SERVER_URL };
+const rawGameServer = (import.meta.env.VITE_GAME_SERVER_URL || '').trim();
+const env = { backend: (import.meta.env.VITE_BACKEND_STUDIO_URL || '').replace(/\/$/, ''), gameServer: rawGameServer ? (/^https?:\/\//i.test(rawGameServer) ? rawGameServer : `https://${rawGameServer}`) : '' };
 const backendReady = Boolean(env.backend);
 let gameToken = localStorage.getItem('rx_sanandreas_token') || '';
 let authMode = 'register';
