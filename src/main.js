@@ -13,7 +13,7 @@ function showAuth(message = '') {
     <p class="kicker">AN ORIGINAL OPEN-WORLD GAME</p><h1>REALITY <span>X</span></h1>
     <p class="sub">GTA San Andreas Edition · The city of Lenryas</p>
     <nav><button id="register-tab" class="${authMode === 'register' ? 'selected' : ''}">Register</button><button id="login-tab" class="${authMode === 'login' ? 'selected' : ''}">Login</button></nav>
-    <form id="auth-form">${authMode === 'register' ? '<label>Username<input name="username" minlength="2" maxlength="24" autocomplete="username" required></label>' : ''}
+    <form id="auth-form">${authMode === 'register' ? '<label>Username<input name="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" title="Use 3–24 letters, numbers, or underscores." autocomplete="username" required></label>' : ''}
       <label>${authMode === 'register' ? 'Email' : 'Email or username'}<input name="email" type="${authMode === 'register' ? 'email' : 'text'}" autocomplete="username" required></label>
       <label>Password<input name="password" type="password" minlength="10" autocomplete="${authMode === 'register' ? 'new-password' : 'current-password'}" required></label>
       <button class="primary" type="submit">${authMode === 'register' ? 'CREATE ACCOUNT' : 'LOGIN'}</button><button id="guest-play" class="guest-play" type="button">PLAY DEMO AS GUEST</button><p id="feedback" role="status">${escapeHtml(message)}</p>
@@ -135,7 +135,7 @@ function createCity(host, accessToken, profile) {
     leaveButton.onclick=()=>{socket.emit('room:leave');inRoom=false;leaveButton.disabled=true;for(const avatar of remotePlayers.values())scene.remove(avatar);remotePlayers.clear();setRoomStatus('You left the room.');};
     socket.on('disconnect',()=>{inRoom=false;leaveButton.disabled=true;setRoomStatus('Disconnected from Game Server 2. Reconnecting…');});
   } else {
-    setRoomStatus('Set VITE_GAME_SERVER_URL to your deployed Game Server 2 URL.');
+    setRoomStatus(accessToken ? 'Set VITE_GAME_SERVER_URL to your deployed Game Server 2 URL.' : 'Guest demo: log in or create an account to use multiplayer rooms.');
     createButton.disabled=true;joinButton.disabled=true;
   }
   function profileName(){return document.querySelector('.account span')?.textContent.split(' · ')[0]||'Player';}
