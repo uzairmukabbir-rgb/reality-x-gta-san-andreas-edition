@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { createClient } from '@supabase/supabase-js';
 import { io } from 'socket.io-client';
 import './style.css';
 
 const app = document.querySelector('#app');
-const env = { url: import.meta.env.VITE_SUPABASE_URL, key: import.meta.env.VITE_SUPABASE_ANON_KEY, gameServer: import.meta.env.VITE_GAME_SERVER_URL };
-const supabaseReady = Boolean(env.url && env.key && !env.url.includes('YOUR-PROJECT') && !env.key.includes('YOUR-PUBLISHABLE'));
-const supabase = supabaseReady ? createClient(env.url, env.key) : null;
+const env = { backend: (import.meta.env.VITE_BACKEND_STUDIO_URL || '').replace(/\/$/, ''), gameServer: import.meta.env.VITE_GAME_SERVER_URL };
+const backendReady = Boolean(env.backend);
+let gameToken = localStorage.getItem('rx_sanandreas_token') || '';
 let authMode = 'register';
 
 function showAuth(message = '') {
@@ -15,10 +14,10 @@ function showAuth(message = '') {
     <p class="sub">GTA San Andreas Edition · The city of Lenryas</p>
     <nav><button id="register-tab" class="${authMode === 'register' ? 'selected' : ''}">Register</button><button id="login-tab" class="${authMode === 'login' ? 'selected' : ''}">Login</button></nav>
     <form id="auth-form">${authMode === 'register' ? '<label>Username<input name="username" minlength="2" maxlength="24" autocomplete="username" required></label>' : ''}
-      <label>Email<input name="email" type="email" autocomplete="email" required></label>
+      <label>${authMode === 'register' ? 'Email' : 'Email or username'}<input name="email" type="${authMode === 'register' ? 'email' : 'text'}" autocomplete="username" required></label>
       <label>Password<input name="password" type="password" minlength="10" autocomplete="${authMode === 'register' ? 'new-password' : 'current-password'}" required></label>
       <button class="primary" type="submit">${authMode === 'register' ? 'CREATE ACCOUNT' : 'LOGIN'}</button><button id="guest-play" class="guest-play" type="button">PLAY DEMO AS GUEST</button><p id="feedback" role="status">${escapeHtml(message)}</p>
-    </form><small>Secure accounts require the separate project configuration. Never enter a service-role key here.</small>
+    </form><small>Accounts are managed by your private Reality X Backend Studio.</small>
   </section></main>`;
   document.querySelector('#register-tab').onclick = () => { authMode = 'register'; showAuth(); };
   document.querySelector('#login-tab').onclick = () => { authMode = 'login'; showAuth(); };
@@ -27,37 +26,29 @@ function showAuth(message = '') {
 }
 async function handleAuth(event) {
   event.preventDefault();
-  const form = new FormData(event.currentTarget), email = String(form.get('email')).trim().toLowerCase(), password = String(form.get('password'));
-  const feedback = document.querySelector('#feedback');
-  if (!supabase) { feedback.textContent = 'Setup required: add the new Supabase project URL and publishable/anon key as VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'; return; }
-  feedback.textContent = 'Connecting…';
+  const form = new FormData(event.currentTarget), feedback = document.querySelector('#feedback');
+  if (!backendReady) { feedback.textContent = 'Backend Studio URL is not configured.'; return; }
+  feedback.textContent = 'Connecting to Backend Studio…';
   try {
-    if (authMode === 'register') {
-      const username = String(form.get('username')).trim();
-      const { data, error } = await supabase.auth.signUp({ email, password });
-      if (error) throw error;
-      if (!data.session) { authMode = 'login'; showAuth('Account created. If email confirmation is enabled, confirm your email and then log in.'); return; }
-      const { error: profileError } = await supabase.from('profiles').insert({ user_id: data.user.id, username });
-      if (profileError) throw profileError;
-      await openGame(data.user);
-    } else {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw error;
-      await openGame(data.user);
-    }
+    const registering = authMode === 'register';
+    const payload = registering ? { username: String(form.get('username')).trim(), email: String(form.get('email')).trim().toLowerCase(), password: String(form.get('password')) } : { identity: String(form.get('email')).trim(), password: String(form.get('password')) };
+    const response = await fetch(env.backend + (registering ? '/api/game/register' : '/api/game/login'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+    const result = await response.json().catch(()=>({}));
+    if (!response.ok) throw new Error(result.error || 'Account request failed.');
+    gameToken = result.token; localStorage.setItem('rx_sanandreas_token', gameToken); launchWorld(result.player, gameToken);
   } catch (error) { feedback.textContent = error.message || 'Could not complete account action.'; }
 }
-async function openGame(user) {
-  const { data, error } = await supabase.from('profiles').select('user_id,username,role').eq('user_id', user.id).single();
-  if (error) throw new Error('Player profile is unavailable. Check the database schema.');
-  const { data: sessionData } = await supabase.auth.getSession();
-  launchWorld(data, sessionData.session?.access_token || '');
+async function openGame() {
+  const response = await fetch(env.backend + '/api/game/me', { headers:{Authorization:'Bearer '+gameToken} });
+  const result = await response.json().catch(()=>({}));
+  if (!response.ok) throw new Error(result.error || 'Please log in again.');
+  launchWorld(result.player, gameToken);
 }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 function launchWorld(profile, accessToken) {
   app.innerHTML = `<main class="world"><div id="scene"></div><header><div><small>REALITY X · LENRYAS</small><h2>LENRYAS CITY</h2></div><div class="account"><span>${escapeHtml(profile.username)} · ${escapeHtml(profile.role)}</span><button id="logout">LOG OUT</button></div></header><aside class="info"><b>Welcome to Lenryas</b><p>Explore the city using WASD or the mobile direction pad. Explore the city and create a private room to explore together.</p><small id="world-status">City loaded</small></aside><section class="multiplayer"><b> MULTIPLAYER </b><div class="room-actions"><select id="room-size" aria-label="Room size"><option value="2">2 players</option><option value="3">3 players</option><option value="4">4 players</option><option value="5">5 players</option><option value="6">6 players</option></select><button id="create-room">CREATE</button></div><div class="room-actions"><input id="room-code" maxlength="6" placeholder="ROOM CODE" aria-label="Room code"><button id="join-room">JOIN</button></div><button id="leave-room" class="leave-room" disabled>LEAVE ROOM</button><small id="multiplayer-status">Connect a game server to enable rooms.</small></section><div class="pad"><span></span><button data-key="w">▲</button><span></span><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><button id="vehicle-toggle" class="vehicle-toggle" type="button">ENTER VEHICLE</button><div class="world-footer">WASD · E TO ENTER/EXIT · LENRYAS</div></main>`;
-  document.querySelector('#logout').onclick = async () => { if(supabase) await supabase.auth.signOut(); authMode = 'login'; showAuth(); };
+  document.querySelector('#logout').onclick = async () => { if(gameToken) fetch(env.backend+'/api/game/logout',{method:'POST',headers:{Authorization:'Bearer '+gameToken}}).catch(()=>{}); gameToken=''; localStorage.removeItem('rx_sanandreas_token'); authMode = 'login'; showAuth(); };
   createCity(document.querySelector('#scene'), accessToken, profile);
 }
 function createCity(host, accessToken, profile) {
@@ -127,7 +118,7 @@ function createCity(host, accessToken, profile) {
   function applyRoom(room){
     inRoom=true;leaveButton.disabled=false;
     setRoomStatus('Room '+room.code+' · '+room.players.length+'/'+room.capacity+' players');
-    for(const p of room.players){if(p.id!==profile.user_id && p.id!==undefined)drawRemote(p.id,p.x,p.y,p.z);}
+    for(const p of room.players){if(p.id!==(profile.id || profile.user_id) && p.id!==undefined)drawRemote(p.id,p.x,p.y,p.z);}
   }
   if(socket){
     socket.on('connect',()=>setRoomStatus('Game Server 2 connected. Create or join a room.'));
@@ -165,9 +156,8 @@ function createCity(host, accessToken, profile) {
   frame(); window.addEventListener('resize',()=>{camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();renderer.setSize(host.clientWidth,host.clientHeight);});
 }
 async function boot(){
-  if(!supabase){showAuth();return;}
-  const {data}=await supabase.auth.getSession();
-  if(data.session){try{await openGame(data.session.user);}catch{authMode='login';showAuth('Please log in again after checking the player profile.');}}
+  if(!backendReady){showAuth('Backend Studio URL is not configured.');return;}
+  if(gameToken){try{await openGame();}catch{gameToken='';localStorage.removeItem('rx_sanandreas_token');authMode='login';showAuth('Please log in again.');}}
   else showAuth();
 }
 boot();

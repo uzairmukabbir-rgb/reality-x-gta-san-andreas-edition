@@ -3,7 +3,6 @@ import helmet from 'helmet';
 import cors from 'cors';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
-import { createClient } from '@supabase/supabase-js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -11,11 +10,7 @@ app.use(helmet({ crossOriginEmbedderPolicy: false }));
 app.use(cors({ origin: process.env.ALLOWED_ORIGINS?.split(',').map(v => v.trim()).filter(Boolean) ?? false }));
 app.use(express.json({ limit: '16kb' }));
 
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_ANON_KEY;
-const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey, {
-  auth: { autoRefreshToken: false, persistSession: false }
-}) : null;
+const backendUrl = (process.env.BACKEND_STUDIO_URL || '').replace(/\/$/, '');
 
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
@@ -31,7 +26,7 @@ const ROOM_CODE = /^[A-Z0-9]{6}$/;
 const health = (_req, res) => res.json({
   service: 'Reality X Game Server 2',
   status: 'online',
-  authConfigured: Boolean(supabase),
+  authConfigured: Boolean(backendUrl),
   activeRooms: rooms.size,
   connectedPlayers: socketUsers.size
 });
@@ -39,10 +34,13 @@ app.get('/health', health);
 app.get('/healthz', health);
 
 async function verifyToken(token) {
-  if (!supabase || typeof token !== 'string' || token.length < 20) return null;
-  const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data?.user) return null;
-  return { id: data.user.id, email: data.user.email ?? '' };
+  if (!backendUrl || typeof token !== 'string' || token.length < 20) return null;
+  try {
+    const response = await fetch(backendUrl + '/api/game/me', { headers: { Authorization: 'Bearer ' + token } });
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data.player ? { id: data.player.id, username: data.player.username, role: data.player.role } : null;
+  } catch { return null; }
 }
 
 function publicRoom(room) {
