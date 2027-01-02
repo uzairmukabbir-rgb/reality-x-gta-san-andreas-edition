@@ -14,10 +14,10 @@ function showAuth(message = '') {
     <p class="sub">GTA San Andreas Edition · The city of Lenryas</p>
     <nav><button id="register-tab" class="${authMode === 'register' ? 'selected' : ''}">Register</button><button id="login-tab" class="${authMode === 'login' ? 'selected' : ''}">Login</button></nav>
     <form id="auth-form">${authMode === 'register' ? '<label>Username<input name="username" minlength="2" maxlength="24" autocomplete="username" required></label>' : ''}
-      <label>Email<input name="email" type="email" autocomplete="email" required></label>
+      <label>${authMode === 'register' ? 'Email' : 'Email or username'}<input name="email" type="${authMode === 'register' ? 'email' : 'text'}" autocomplete="username" required></label>
       <label>Password<input name="password" type="password" minlength="10" autocomplete="${authMode === 'register' ? 'new-password' : 'current-password'}" required></label>
       <button class="primary" type="submit">${authMode === 'register' ? 'CREATE ACCOUNT' : 'LOGIN'}</button><button id="guest-play" class="guest-play" type="button">PLAY DEMO AS GUEST</button><p id="feedback" role="status">${escapeHtml(message)}</p>
-    </form><small>Secure accounts require the separate project configuration. Never enter a service-role key here.</small>
+    </form><small>Accounts are managed by your private Reality X Backend Studio.</small>
   </section></main>`;
   document.querySelector('#register-tab').onclick = () => { authMode = 'register'; showAuth(); };
   document.querySelector('#login-tab').onclick = () => { authMode = 'login'; showAuth(); };
@@ -118,7 +118,7 @@ function createCity(host, accessToken, profile) {
   function applyRoom(room){
     inRoom=true;leaveButton.disabled=false;
     setRoomStatus('Room '+room.code+' · '+room.players.length+'/'+room.capacity+' players');
-    for(const p of room.players){if(p.id!==profile.user_id && p.id!==undefined)drawRemote(p.id,p.x,p.y,p.z);}
+    for(const p of room.players){if(p.id!==(profile.id || profile.user_id) && p.id!==undefined)drawRemote(p.id,p.x,p.y,p.z);}
   }
   if(socket){
     socket.on('connect',()=>setRoomStatus('Game Server 2 connected. Create or join a room.'));
