@@ -31,5 +31,8 @@ Passwords use salted PBKDF2-SHA-256 hashes. Browser code receives only the playe
 
 The branches do not automatically deploy Cloudflare or the multiplayer host. Apply the D1 migration before deploying the Worker. Multiplayer remains unavailable until Game Server 2 is deployed and configured.
 
+## Render deployment (free-tier starting configuration)
+This repository includes a Render Blueprint in `render.yaml` for the static game site and Game Server 2. Connect this GitHub repository to Render and create a Blueprint from that file. It uses the existing Backend Studio Worker; it does not create another database or backend. The game server is configured with the Backend Studio URL, and the frontend receives the server hostname automatically. The frontend build uses the root path for its Render domain. Render free web services can sleep when idle, so the first visit or multiplayer connection may take time to wake up. Review the plan shown in Render before applying; do not select a paid plan.
+
 ## Current limitations
 Multiplayer room state is in memory and resets when the game server restarts. Persistent world state, vehicle sync, NPC systems, missions, interiors, moderation UI, and cross-device performance testing still need implementation and verification. This is an early foundation, not a finished large-scale open-world game.
